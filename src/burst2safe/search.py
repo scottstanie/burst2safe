@@ -170,10 +170,24 @@ def add_missing_bursts(
         group_definitions = product(polarizations, swaths)
 
     for group_definition in group_definitions:
-        # false-positive mypy error: "get_burst_group" gets multiple values for keyword argument "min_bursts"
-        # https://github.com/python/mypy/issues/6799
-        sub_results = get_burst_group(search_results, *group_definition, min_bursts=min_bursts)  # type: ignore[misc]
+        try:
+            # false-positive mypy error: "get_burst_group" gets multiple values for keyword argument "min_bursts"
+            # https://github.com/python/mypy/issues/6799
+            sub_results = get_burst_group(search_results, *group_definition, min_bursts=min_bursts)  # type: ignore[misc]
+        except ValueError as e:
+            # In relative-orbit mode we iterate over every absolute orbit in the AOI; a single
+            # cycle that is missing the requested pol/swath (e.g. a one-off HH+HV acquisition in
+            # an otherwise VV+VH track) shouldn't kill the whole stack — skip it and continue.
+            if use_relative_orbit:
+                print(f'Skipping group: {e}')
+                continue
+            raise
         grouped_results.extend(sub_results)
+    if not grouped_results:
+        raise ValueError(
+            'No bursts found for any combination of the requested polarizations and swaths. '
+            'Check search parameters on Vertex.'
+        )
     return grouped_results
 
 
